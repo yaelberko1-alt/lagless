@@ -15,7 +15,12 @@ jobs:
           unzip -o lagless.zip -d project
           cd project
           chmod +x gradlew
-          ./gradlew build --no-configuration-cache
+          sed -i "s#mavenCentral()#maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral()#" settings.gradle
+          for try in 1 2 3; do
+            ./gradlew build --no-configuration-cache && break
+            [ $try = 3 ] && exit 1
+            sleep 60
+          done
       - name: Collect the mods and textures
         run: |
           mkdir -p out/mods out/resourcepacks
