@@ -1,0 +1,39 @@
+name: build
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - name: Build the mod
+        run: |
+          unzip -o lagless.zip -d project
+          cd project
+          chmod +x gradlew
+          ./gradlew build --no-configuration-cache
+      - name: Collect the mods and textures
+        run: |
+          mkdir -p out/mods out/resourcepacks
+          cp project/build/libs/lagless-1.0.0.jar out/mods/
+          cp LiteTextures-1.21.11.zip out/resourcepacks/
+          for slug in sodium lithium c2me-fabric; do
+            file=$(curl -sfG "https://api.modrinth.com/v2/project/$slug/version" \
+              -A "lagless-build" \
+              --data-urlencode 'loaders=["fabric"]' \
+              --data-urlencode 'game_versions=["1.21.11"]' \
+              | jq -c 'sort_by(.date_published) | reverse
+                  | (map(select(.version_type == "release")) + .)[0].files
+                  | (map(select(.primary)) + .)[0]')
+            name=$(echo "$file" | jq -r .filename)
+            curl -sfL "$(echo "$file" | jq -r .url)" -o "out/mods/$name"
+            echo "$(echo "$file" | jq -r .hashes.sha1)  out/mods/$name" | sha1sum -c -
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LagLess
+          path: out/
